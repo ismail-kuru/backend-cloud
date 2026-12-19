@@ -10,6 +10,7 @@ Send the image (PNG, JPEG or WebP, up to 10 MB) in the form field `image`.
 | Endpoint | Response |
 |---|---|
 | `POST /get/resolution` | `{"width": 512, "height": 512}` |
+| `POST /convert/grayscale` | the image in shades of gray, as a PNG file |
 | `GET /health` | `{"status": "ok", "version": "1.0.0"}` |
 
 ```bash

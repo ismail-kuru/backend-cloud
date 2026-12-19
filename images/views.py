@@ -1,9 +1,10 @@
 """The endpoints of the cloud backend. The app sends the image in the form field "image"."""
 
 import logging
+from io import BytesIO
 
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from PIL import Image
@@ -61,3 +62,18 @@ def get_resolution(request):
     except ImageError as error:
         return bad_request(request, error)
     return JsonResponse({"width": image.width, "height": image.height})
+
+
+@csrf_exempt
+@require_POST
+def convert_grayscale(request):
+    """POST /convert/grayscale -> the same image in shades of gray, as a PNG file"""
+    try:
+        image = read_image(request)
+    except ImageError as error:
+        return bad_request(request, error)
+    output = BytesIO()
+    # Mode "L" keeps one brightness value per pixel: 0.299 R + 0.587 G + 0.114 B.
+    image.convert("L").save(output, format="PNG")
+    logger.info("%s: returned a grayscale PNG, %d bytes", request.path, output.tell())
+    return HttpResponse(output.getvalue(), content_type="image/png")
