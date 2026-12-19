@@ -44,3 +44,18 @@ class ResolutionTests(SimpleTestCase):
 
     def test_get_is_not_allowed(self):
         self.assertEqual(self.client.get(self.url).status_code, 405)
+
+
+class GrayscaleTests(SimpleTestCase):
+    url = "/convert/grayscale"
+
+    def test_returns_a_gray_png_of_the_same_size(self):
+        response = self.client.post(self.url, {"image": image_file((64, 48))})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        result = Image.open(BytesIO(response.content))
+        self.assertEqual((result.mode, result.size), ("L", (64, 48)))
+        self.assertEqual(result.getpixel((0, 0)), 76)  # pure red: 0.299 * 255
+
+    def test_without_an_image(self):
+        self.assertEqual(self.client.post(self.url).status_code, 400)
