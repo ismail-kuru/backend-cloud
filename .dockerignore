@@ -1,0 +1,9 @@
+# Only the files listed after the "!" go into the image.
+*
+!config
+!images
+!manage.py
+!requirements.txt
+!VERSION
+**/__pycache__
+images/tests.py

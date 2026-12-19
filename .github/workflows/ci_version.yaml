@@ -1,0 +1,55 @@
+name: CI Semantic Versioning
+
+# A merged pull request is a push to main, so this covers both pushes and merges.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Only code that passes the lint check and the tests gets a version number.
+  lint:
+    uses: ./.github/workflows/ci_linting.yaml
+
+  test:
+    uses: ./.github/workflows/ci_tests.yaml
+
+  release:
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    # Let the job push the release commit and tag, and create the GitHub release.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out the code with its full history and tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # semantic-release needs every commit and tag
+
+      - name: Set up Node.js (runs semantic-release)
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up Python (runs publish/bump_version.py)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install semantic-release and its plugins
+        run: >
+          npm install --no-save
+          semantic-release
+          @semantic-release/changelog
+          @semantic-release/exec
+          @semantic-release/git
+          conventional-changelog-conventionalcommits
+
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release

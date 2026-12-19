@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+.ruff_cache/
+
+# Node.js (semantic-release)
+node_modules/
+
+# Secrets
+.env
+*.pem
+
+# macOS
+.DS_Store

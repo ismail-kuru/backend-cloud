@@ -1,0 +1,10 @@
+# Checks that run on every `git commit` (after `pre-commit install`), and in the CI Linting workflow.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      # Lint: finds bugs and style problems, and fixes the ones it safely can.
+      - id: ruff-check
+        args: [--fix]
+      # Format: rewrites the code in one consistent style (like black).
+      - id: ruff-format

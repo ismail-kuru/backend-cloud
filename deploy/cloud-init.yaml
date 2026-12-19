@@ -1,0 +1,9 @@
+#cloud-config
+# Runs once, when the VM starts for the first time: installs Docker and lets the login user
+# (azureuser) run it. Pass it to "az vm create" with --custom-data.
+package_update: true
+packages:
+  - docker.io
+runcmd:
+  - systemctl enable --now docker
+  - usermod -aG docker azureuser

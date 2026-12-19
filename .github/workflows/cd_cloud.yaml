@@ -1,0 +1,82 @@
+name: CD Cloud
+
+# Deploy after every successful run of the versioning workflow on main, or by hand from the
+# Actions tab ("Run workflow").
+on:
+  workflow_run:
+    workflows: ["CI Semantic Versioning"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deployments at the same time.
+concurrency: cd-cloud
+
+permissions:
+  contents: read
+  packages: write  # push the image to the GitHub container registry
+
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      VM_HOST: ${{ vars.VM_HOST }}  # the public IP address of the VM
+      VM_USER: ${{ vars.VM_USER }}
+      PORT: "8000"
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      # main already contains the release commit, so VERSION holds the new version.
+      - name: Check out the released code
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Choose the image name
+        run: |
+          echo "VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$(cat VERSION)" >> "$GITHUB_ENV"
+
+      - name: Build the image and push it to the registry
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      # VM_KNOWN_HOSTS holds the VM's own public key, so the job cannot be tricked into
+      # connecting to another machine.
+      - name: Set up the SSH key
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; echo "$VM_SSH_KEY" > ~/.ssh/id_vm)
+          echo "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Pull the image on the VM and replace the running container
+        run: |
+          vm() { ssh -i ~/.ssh/id_vm -o BatchMode=yes "$VM_USER@$VM_HOST" "$@"; }
+          echo "$GITHUB_TOKEN" | vm "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin"
+          vm "docker pull $IMAGE"
+          vm "docker logout ghcr.io"
+          vm "docker rm -f backend-cloud 2>/dev/null || true"
+          vm "docker run -d --name backend-cloud --restart unless-stopped \
+                -p $PORT:8000 \
+                -e DJANGO_ALLOWED_HOSTS=$VM_HOST,localhost,127.0.0.1 \
+                --log-opt max-size=10m --log-opt max-file=3 \
+                $IMAGE"
+          vm "docker image prune -af"
+
+      - name: Check that the new version answers
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fs -m 5 "http://$VM_HOST:$PORT/health" | grep -F "\"$VERSION\""; then
+              echo "Version $VERSION is live on http://$VM_HOST:$PORT"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Version $VERSION does not answer. The container's log:"
+          ssh -i ~/.ssh/id_vm "$VM_USER@$VM_HOST" "docker logs --tail 50 backend-cloud"
+          exit 1
